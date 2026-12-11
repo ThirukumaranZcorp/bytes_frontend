@@ -1,6 +1,8 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginCard from "./components/LoginCard";
+import ForgotPassword from "./components/ForgotPassword";
+import ResetPassword from "./components/ResetPassword";
 import SignUpWithDetails from "./components/SignUpWithDetails";
 import Dashboard from "./components/Dashboard";
 import PaymentForm from "./components/PaymentForm";
@@ -49,6 +51,8 @@ function App() {
         
 
         <Route path="/signup" element={<SignUpWithDetails />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         {/* Role-based protected routes */}
         <Route
