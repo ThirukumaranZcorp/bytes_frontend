@@ -52,9 +52,14 @@ export default function AdminDashboard() {
     fetchData();
   }, [isPopupOpen3]);
 
-  useEffect(()=>{
-    fetchTransactions();
-  },[expandedUserId])
+  useEffect(() => {
+    setTransactions([]);
+
+    if (expandedUserId !== null && expandedUserId !== undefined) {
+      fetchTransactions();
+    }
+  }, [expandedUserId]);
+
 
   // Toggle accordion
   const toggleExpand = (userId , currency) => {
@@ -103,7 +108,7 @@ export default function AdminDashboard() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${Token}`,
         },
-        
+
       });
 
       if (!response.ok) throw new Error("Failed to fetch transactions");
@@ -115,7 +120,7 @@ export default function AdminDashboard() {
   };
 
 
-  
+
 
 
   const handleTransactionUpload = async () => {
@@ -145,15 +150,50 @@ export default function AdminDashboard() {
   }, [isPopupOpen2]);
 
 
-  function formatCurrency(value,currency) {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency,
+
+  function formatCurrency(value, currency) {
+    if (
+      value === null ||
+      value === undefined ||
+      String(value).trim() === ""
+    ) {
+      return "";
+    }
+
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount)) {
+      return "";
+    }
+
+    const currencyCode =
+      typeof currency === "string"
+        ? currency.trim().toUpperCase()
+        : "";
+
+    const formattedAmount = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: 2,
-    }).format(value);
+      maximumFractionDigits: 2,
+    }).format(amount);
+
+    if (!currencyCode) {
+      return `${formattedAmount} (Currency unspecified)`;
+    }
+
+    if (!/^[A-Z]{3}$/.test(currencyCode)) {
+      return `${formattedAmount} ${currencyCode}`;
+    }
+
+    try {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: currencyCode,
+        minimumFractionDigits: 2,
+      }).format(amount);
+    } catch {
+      return `${formattedAmount} ${currencyCode}`;
+    }
   }
-
-
 
 
   return (
@@ -172,7 +212,7 @@ export default function AdminDashboard() {
               <thead>
                 <tr className="bg-gray-100">
                   <th className="border p-2">Name</th>
-                  
+
                   <th className="border p-2">Currency</th>
                   <th className="border p-2">Contribution Amount</th>
                   <th className="border p-2">Start Date</th>
@@ -189,7 +229,7 @@ export default function AdminDashboard() {
                         onClick={() => toggleExpand(user.id , user.currency)}
                       >
                         <td className="border p-2">{user.name}</td>
-                        
+
                         <td className="border p-2">{user.currency}</td>
 
                         <td className="border p-2 font-bold">{user.contribution_amount}</td>
@@ -259,7 +299,7 @@ export default function AdminDashboard() {
 
                               </div>
 
-                              
+
                               <div className="mt-10 bg-white shadow-md rounded-xl p-6 max-w-6xl mx-auto">
                                 <h2 className="text-2xl font-semibold mb-4">Transactions</h2>
 
@@ -341,22 +381,26 @@ export default function AdminDashboard() {
                                           {/* <td className="border p-2">{txn ? txn.date : ""}</td> */}
                                           <td className="border p-2">{txn ? txn.bank : ""}</td>
 
-                                          {/* ✅ Fixed Total Amount */}
-                                          <td className="border p-2">
-                                            {txn && txn.total != null ? (
-                                              <span
-                                                className={`whitespace-nowrap font-semibold ${
-                                                  txn.total > 0 ? "text-green-600" : "text-red-600"
-                                                }`}
-                                              >
-                                                {txn.total > 0
-                                                  ? `+ ${formatCurrency(txn.profit_amount, txn.currency)}`
-                                                  : formatCurrency(txn.profit_amount, txn.currency)}
-                                              </span>
-                                            ) : (
-                                              ""
-                                            )}
-                                          </td>
+                                          {/* Profit Amount */}
+					<td className="border p-2">
+					  {txn &&
+					  txn.profit_amount != null &&
+					  formatCurrency(txn.profit_amount, txn.currency) !== "" ? (
+					    <span
+					      className={`whitespace-nowrap font-semibold ${
+					        Number(txn.profit_amount) > 0
+					          ? "text-green-600"
+					          : "text-red-600"
+					      }`}
+					    >
+					      {Number(txn.profit_amount) > 0
+					        ? `+ ${formatCurrency(txn.profit_amount, txn.currency)}`
+					        : formatCurrency(txn.profit_amount, txn.currency)}
+					    </span>
+					  ) : (
+					    ""
+					  )}
+					</td>
 
                                           {/* ✅ Fixed Airdrop Amount */}
                                           <td className="border p-2">
@@ -400,7 +444,7 @@ export default function AdminDashboard() {
                                   </tbody>
                                 </table>
                               </div>
-                              
+
                             </div>
 
                           </td>
@@ -439,8 +483,8 @@ export default function AdminDashboard() {
 
           </div>
 
-            
-          
+
+
         </div>
       </div>
       {/* Popup */}
