@@ -33,6 +33,13 @@ export default function ForgotPassword() {
         }
       );
 
+      if (response.status === 429) {
+        setError(
+          "Too many requests. Please try again later."
+        );
+        return;
+      }
+
       if (!response.ok) {
         setError(
           "Unable to process your request. Please try again later."

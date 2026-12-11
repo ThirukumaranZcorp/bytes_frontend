@@ -49,6 +49,7 @@ export default function ResetPassword() {
         `${Api}/api/v1/users/reset_password`,
         {
           method: "POST",
+          referrerPolicy: "no-referrer",
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
@@ -60,6 +61,13 @@ export default function ResetPassword() {
           }),
         }
       );
+
+      if (response.status === 429) {
+        setError(
+          "Too many requests. Please try again later."
+        );
+        return;
+      }
 
       if (!response.ok) {
         setError(
