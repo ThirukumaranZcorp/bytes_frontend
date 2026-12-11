@@ -109,6 +109,14 @@ export default function LoginCard() {
             className="w-full border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-500"
             required
           />
+          <div className="flex justify-end">
+            <Link
+              to="/forgot-password"
+              className="text-white hover:text-blue-100 underline text-sm font-medium"
+            >
+              Forgot Password?
+            </Link>
+          </div>
           <button
             type="submit"
             disabled={loading}
