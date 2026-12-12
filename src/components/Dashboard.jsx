@@ -47,6 +47,27 @@ export default function Dashboard() {
   const Token = sessionStorage.getItem("authToken");
   const [transactions, setTransactions] = useState([]);
 
+  const [transactionPage, setTransactionPage] = useState(1);
+
+  const transactionTotalPages = Math.max(
+    1,
+    Math.ceil(
+      transactions.reduce(
+        (max, txn) => Math.max(max, Number(txn.month_count) || 0),
+        0
+      ) / 12
+    )
+  );
+
+  const visibleTransactionPage = Math.min(
+    transactionPage,
+    transactionTotalPages
+  );
+
+  const transactionStart =
+    (visibleTransactionPage - 1) * 12;
+
+
   const [selected, setSelected] = useState("BTCUSDT");
   const coins = ["BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "BNBUSDT"];
 
@@ -55,12 +76,48 @@ export default function Dashboard() {
   // Configurable penalty rate (Excel uses 1% per extra account)
   const penaltyRate = 1.0; // <-- adjust if needed later
 
-  function formatCurrency(value) {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency,
+  function formatCurrency(value, currencyCodeInput = currency) {
+    if (
+      value === null ||
+      value === undefined ||
+      String(value).trim() === ""
+    ) {
+      return "";
+    }
+
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount)) {
+      return "";
+    }
+
+    const currencyCode =
+      typeof currencyCodeInput === "string"
+        ? currencyCodeInput.trim().toUpperCase()
+        : "";
+
+    const formattedAmount = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: 2,
-    }).format(value);
+      maximumFractionDigits: 2,
+    }).format(amount);
+
+    if (!currencyCode) {
+      return `${formattedAmount} (Currency unspecified)`;
+    }
+
+    if (!/^[A-Z]{3}$/.test(currencyCode)) {
+      return `${formattedAmount} ${currencyCode}`;
+    }
+
+    try {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: currencyCode,
+        minimumFractionDigits: 2,
+      }).format(amount);
+    } catch {
+      return `${formattedAmount} ${currencyCode}`;
+    }
   }
 
   // Auto calculate whenever input changes
@@ -423,11 +480,16 @@ export default function Dashboard() {
                 </thead>
 
                 <tbody>
-                  {transactions.map((txn, i) => {
+                  {Array.from({ length: 12 }, (_, i) => {
+      const monthNumber = transactionStart + i + 1;
+
+      const txn = transactions.find(
+        (item) => Number(item.month_count) === monthNumber
+      );
                     return (
-                      <tr key={i} className="text-center">
+                      <tr key={monthNumber} className="text-center">
                         {/* Always show S.No */}
-                        <td className="border p-2">{i + 1}</td>
+                        <td className="border p-2">{monthNumber}</td>
 
                         {/* Other columns show only if data exists */}
                         <td className="border p-2">{txn ? txn.month : ""}</td>
@@ -436,13 +498,13 @@ export default function Dashboard() {
 
                         {/* ✅ Fixed Total Amount */}
                         <td className="border p-2">
-                          {txn && txn.total != null ? (
+                          {txn && txn.profit_amount != null ? (
                             <span
                               className={`whitespace-nowrap font-semibold ${
-                                txn.total > 0 ? "text-green-600" : "text-red-600"
+                                Number(txn.profit_amount) > 0 ? "text-green-600" : "text-red-600"
                               }`}
                             >
-                              {txn.total > 0
+                              {Number(txn.profit_amount) > 0
                                 ? `+ ${formatCurrency(txn.profit_amount, txn.currency)}`
                                 : formatCurrency(txn.profit_amount, txn.currency)}
                             </span>
@@ -492,6 +554,34 @@ export default function Dashboard() {
                   })}
                 </tbody>
               </table>
+
+<div className="flex flex-wrap items-center justify-center gap-4 py-4">
+  <button
+    type="button"
+    disabled={visibleTransactionPage === 1}
+    onClick={() =>
+      setTransactionPage(visibleTransactionPage - 1)
+    }
+    className="px-4 py-2 border rounded disabled:opacity-50"
+  >
+    Prev
+  </button>
+
+  <span className="text-sm font-medium">
+    Page {visibleTransactionPage} of {transactionTotalPages}
+  </span>
+
+  <button
+    type="button"
+    disabled={visibleTransactionPage >= transactionTotalPages}
+    onClick={() => setTransactionPage(visibleTransactionPage + 1)}
+    className="px-4 py-2 rounded bg-[#b61825] text-white disabled:opacity-50"
+  >
+    Next
+  </button>
+</div>
+
+
             </div>
           </div>
         )}
