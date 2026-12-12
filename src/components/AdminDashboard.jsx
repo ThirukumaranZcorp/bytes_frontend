@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Navbar from "./Navbar";
 import Api from "../api/ApiIP";
 import AdminNavbar from "./AdminNavbar"
@@ -53,16 +53,30 @@ export default function AdminDashboard() {
   }, [isPopupOpen3]);
 
   useEffect(() => {
+    transactionRequest.current += 1;
     setTransactions([]);
+    setTransactionPage(1);
+    setTransactionError("");
+    setTransactionLoading(false);
 
     if (expandedUserId !== null && expandedUserId !== undefined) {
       fetchTransactions();
     }
+
+    return () => {
+      transactionRequest.current += 1;
+    };
   }, [expandedUserId]);
 
 
   // Toggle accordion
-  const toggleExpand = (userId , currency) => {
+  const toggleExpand = (userId, currency) => {
+    if (transactionBusy.current) return;
+
+    transactionRequest.current += 1;
+    setTransactions([]);
+    setTransactionPage(1);
+    setTransactionError("");
     setExpandedUserId(expandedUserId === userId ? null : userId);
     setCurrency(currency)
 
@@ -99,23 +113,157 @@ export default function AdminDashboard() {
 
   const [transactions, setTransactions] = useState([]);
 
+  const [transactionPage, setTransactionPage] = useState(1);
+
+  const transactionTotalPages = Math.max(
+    1,
+    Math.ceil(
+      transactions.reduce(
+        (max, txn) => Math.max(max, Number(txn.month_count) || 0),
+        0
+      ) / 12
+    )
+  );
+
+  const visibleTransactionPage = Math.min(
+    transactionPage,
+    transactionTotalPages
+  );
+
+  const transactionStart =
+    (visibleTransactionPage - 1) * 12;
+
+  const [transactionLoading, setTransactionLoading] = useState(false);
+  const [transactionError, setTransactionError] = useState("");
+  const transactionRequest = useRef(0);
+  const transactionBusy = useRef(false);
+
+  const transactionPageComplete = Array.from(
+    { length: 12 },
+    (_, i) => transactionStart + i + 1
+  ).every((month) =>
+    transactions.some(
+      (txn) =>
+        Number(txn.month_count) === month &&
+        txn.status === "PAID"
+    )
+  );
+
+  const handleNextTransactionPage = async () => {
+    if (transactionBusy.current || transactionLoading) return;
+
+    if (visibleTransactionPage < transactionTotalPages) {
+      setTransactionPage(visibleTransactionPage + 1);
+      return;
+    }
+
+    if (!transactionPageComplete || !expandedUserId) return;
+
+    const requestId = ++transactionRequest.current;
+    const nextPage = visibleTransactionPage + 1;
+
+    transactionBusy.current = true;
+    setTransactionLoading(true);
+    setTransactionError("");
+
+    try {
+      const response = await fetch(
+        `${Api}/api/v1/transactions/${expandedUserId}/next_page`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${Token}`,
+          },
+          body: JSON.stringify({ page: nextPage }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || "Unable to open next transaction page"
+        );
+      }
+
+      if (!Array.isArray(data.transactions)) {
+        throw new Error("Invalid transaction response");
+      }
+
+      if (requestId !== transactionRequest.current) return;
+
+      setTransactions(data.transactions);
+      setTransactionPage(nextPage);
+    } catch (error) {
+      if (requestId === transactionRequest.current) {
+        setTransactionError(error.message);
+      }
+    } finally {
+      transactionBusy.current = false;
+
+      if (requestId === transactionRequest.current) {
+        setTransactionLoading(false);
+      }
+    }
+  };
+
+
   // Fetch Transactions
   const fetchTransactions = async () => {
+    if (!expandedUserId) return;
+
+    const requestId = ++transactionRequest.current;
+
+    setTransactionLoading(true);
+    setTransactionError("");
+
     try {
-      const response = await fetch(`${Api}/api/v1/transactions/${expandedUserId}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${Token}`,
-        },
+      const response = await fetch(
+        `${Api}/api/v1/transactions/${expandedUserId}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${Token}`,
+          },
+        }
+      );
 
-      });
+      if (!response.ok) {
+        throw new Error("Failed to fetch transactions");
+      }
 
-      if (!response.ok) throw new Error("Failed to fetch transactions");
       const data = await response.json();
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid transaction response");
+      }
+
+      if (requestId !== transactionRequest.current) return;
+
       setTransactions(data);
+
+      const pages = Math.max(
+        1,
+        Math.ceil(
+          data.reduce(
+            (max, txn) =>
+              Math.max(max, Number(txn.month_count) || 0),
+            0
+          ) / 12
+        )
+      );
+
+      setTransactionPage((page) => Math.min(page, pages));
     } catch (error) {
-      console.error("Error fetching transactions:", error);
+      if (requestId === transactionRequest.current) {
+        setTransactionError(error.message);
+      }
+    } finally {
+      if (requestId === transactionRequest.current) {
+        setTransactionLoading(false);
+      }
     }
   };
 
@@ -124,9 +272,14 @@ export default function AdminDashboard() {
 
 
   const handleTransactionUpload = async () => {
+    if (transactionBusy.current || transactionLoading) return;
     if (!file) return alert("Please select a file!");
     const formData = new FormData();
     formData.append("file", file);
+
+    transactionBusy.current = true;
+    setTransactionLoading(true);
+    setTransactionError("");
 
     try {
       const response = await fetch(`${Api}/api/v1/upload_transactions/${expandedUserId}`, {
@@ -137,9 +290,13 @@ export default function AdminDashboard() {
 
       if (!response.ok) throw new Error("Upload failed");
       alert("Transaction file uploaded!");
-      fetchTransactions(); // reload after upload
+      await fetchTransactions(); // reload after upload
     } catch (error) {
       console.error("Upload error:", error);
+      setTransactionError("Transaction upload failed");
+    } finally {
+      transactionBusy.current = false;
+      setTransactionLoading(false);
     }
   };
 
@@ -370,11 +527,15 @@ export default function AdminDashboard() {
 
                                   <tbody>
                                     {Array.from({ length: 12 }, (_, i) => {
-                                      const txn = transactions[i];
+      const monthNumber = transactionStart + i + 1;
+
+      const txn = transactions.find(
+        (item) => Number(item.month_count) === monthNumber
+      );
                                       return (
-                                        <tr key={i} className="text-center">
+                                        <tr key={monthNumber} className="text-center">
                                           {/* Always show S.No */}
-                                          <td className="border p-2">{i + 1}</td>
+                                          <td className="border p-2">{monthNumber}</td>
 
                                           {/* Other columns show only if data exists */}
                                           <td className="border p-2">{txn ? txn.month : ""}</td>
@@ -443,6 +604,40 @@ export default function AdminDashboard() {
                                     })}
                                   </tbody>
                                 </table>
+
+<div className="flex flex-wrap items-center justify-center gap-4 py-4">
+  <button
+    type="button"
+    disabled={visibleTransactionPage === 1 || transactionLoading}
+    onClick={() =>
+      setTransactionPage(visibleTransactionPage - 1)
+    }
+    className="px-4 py-2 border rounded disabled:opacity-50"
+  >
+    Prev
+  </button>
+
+  <span className="text-sm font-medium">
+    Page {visibleTransactionPage} of {transactionTotalPages}
+  </span>
+
+  <button
+    type="button"
+    disabled={transactionLoading || (visibleTransactionPage >= transactionTotalPages && !transactionPageComplete)}
+    onClick={handleNextTransactionPage}
+    className="px-4 py-2 rounded bg-[#b61825] text-white disabled:opacity-50"
+  >
+    {transactionLoading ? "Loading..." : "Next"}
+  </button>
+</div>
+
+{transactionError && (
+  <p role="alert" className="text-red-600 text-center text-sm pb-3">
+    {transactionError}
+  </p>
+)}
+
+
                               </div>
 
                             </div>
